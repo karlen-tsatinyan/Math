@@ -1429,27 +1429,81 @@ def student_page():
             == "📚 Homework Grades"
         ):
 
-            st.subheader(
-                "Homework Grades"
+            from modules.performance import (
+                get_student_courses,
+                get_student_grades,
+                clean_grade_data,
+                display_grade_history
             )
 
-            grades = get_grades(
+            st.subheader(
+                "📚 Homework Grades"
+            )
+
+            # Get student's assigned courses
+            courses = get_student_courses(
                 student_id
             )
 
-            if grades.empty:
+            if not courses:
 
                 st.info(
-                    "No graded homework available yet."
+                    "No courses assigned to this student."
                 )
 
             else:
 
-                st.dataframe(
-                    grades,
-                    use_container_width=True,
-                    hide_index=True
+                # Select course
+                saved_course = st.session_state.get(
+                    f"homework_grades_course_{student_id}"
                 )
+
+                course_index = (
+                    courses.index(saved_course)
+                    if saved_course in courses
+                    else 0
+                )
+
+                selected_course = st.selectbox(
+                    "Select Course",
+                    courses,
+                    index=course_index,
+                    key=f"homework_grades_course_{student_id}"
+                )
+
+                # Load the same grades used by Admin Performance
+                grades = get_student_grades(
+                    student_id,
+                    selected_course
+                )
+
+                if grades.empty:
+
+                    st.info(
+                        f"No graded homework available for "
+                        f"{selected_course}."
+                    )
+
+                else:
+
+                    grades = clean_grade_data(
+                        grades
+                    )
+
+                    if grades.empty:
+
+                        st.info(
+                            "No valid grade records available."
+                        )
+
+                    else:
+
+                        # Display complete grade history
+                        display_grade_history(
+                            grades,
+                            selected_course
+                        )
+
 
         # ====================================================
         # ADVANCED ANALYTICS

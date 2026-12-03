@@ -304,51 +304,40 @@ def get_dashboard_data(
         "next_session": next_session
     }
 
-
 # ============================================================
 # HOMEWORK GRADES
+# Load ALL graded homework for this student
 # ============================================================
 
-@st.cache_data(
-    ttl=CACHE_TTL,
-    show_spinner=False
-)
 def get_grades(student_id):
 
-    return query_dataframe(
+    grades = query_dataframe(
         """
         SELECT
-
             title AS "Homework",
-
             due_date AS "Due Date",
-
             grade AS "Grade",
-
             teacher_feedback AS "Teacher Feedback",
-
             reviewed_at AS "Graded On"
 
         FROM homework
 
         WHERE student_id = %s
 
-          AND COALESCE(
-              archived,
-              0
-          ) = 0
+          AND COALESCE(archived, 0) = 0
 
           AND grade IS NOT NULL
 
-          AND TRIM(
-              grade
-          ) <> ''
+          AND TRIM(grade) <> ''
 
         ORDER BY
-            due_date DESC
+            due_date DESC NULLS LAST,
+            id DESC
         """,
         (student_id,)
     )
+
+    return grades
 
 
 # ============================================================
@@ -1470,8 +1459,10 @@ def student_page():
             performance_section
             == "📈 Advanced Progression Analytics"
         ):
-
-            display_student_progression(
+        
+            from modules.performance import student_performance_view
+        
+            student_performance_view(
                 student_id
             )
 

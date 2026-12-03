@@ -972,14 +972,3 @@ def student_performance_view(student_id):
         title=f"{selected_course} Progression"
     )
 
-    # ========================================================
-    # COMPLETE GRADE HISTORY
-    # ========================================================
-
-    st.divider()
-
-    display_grade_history(
-        grades,
-        selected_course
-    )
-

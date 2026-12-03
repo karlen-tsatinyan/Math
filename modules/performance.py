@@ -784,6 +784,7 @@ def performance_dashboard():
 # Used by Student Portal AND Admin Student Profile
 # ============================================================
 
+
 def student_performance_view(student_id):
 
     st.subheader(
@@ -791,58 +792,27 @@ def student_performance_view(student_id):
     )
 
     # ========================================================
-    # DETERMINE COURSE
-    #
-    # Priority:
-    #
-    # 1. Student Portal selected_course
-    # 2. Admin Student Profile selected student's subject
-    #
-    # This is important because the Admin Student Profile
-    # does NOT necessarily have:
-    #
-    # st.session_state.user["selected_course"]
-    #
+    # DETERMINE STUDENT COURSE(S)
     # ========================================================
 
     selected_course = None
 
-    # --------------------------------------------------------
-    # 1. TRY USER SESSION
-    # --------------------------------------------------------
-
-    user = st.session_state.get(
-        "user",
-        {}
-    )
+    # 1. Student Portal selected course
+    user = st.session_state.get("user", {})
 
     if isinstance(user, dict):
+        selected_course = user.get("selected_course")
 
-        selected_course = user.get(
-            "selected_course"
-        )
-
-    # --------------------------------------------------------
-    # 2. TRY GENERAL SESSION STATE
-    # --------------------------------------------------------
-
+    # 2. General session state
     if not selected_course:
-
         selected_course = st.session_state.get(
             "selected_course"
         )
 
-    # --------------------------------------------------------
-    # 3. ADMIN STUDENT PROFILE FALLBACK
-    #
-    # Get the student's actual assigned course(s)
-    # directly from the students table.
-    # --------------------------------------------------------
-
+    # 3. Get the student's assigned course(s) from database
     student_course_result = query_dataframe(
         """
-        SELECT
-            subject
+        SELECT subject
         FROM students
         WHERE id = %s
         LIMIT 1
@@ -860,11 +830,7 @@ def student_performance_view(student_id):
             subject is not None
             and str(subject).strip()
             and str(subject).strip().lower()
-            not in [
-                "nan",
-                "none",
-                "null"
-            ]
+            not in ["nan", "none", "null"]
         ):
 
             courses = [
@@ -873,83 +839,55 @@ def student_performance_view(student_id):
                 if course.strip()
             ]
 
-    # --------------------------------------------------------
-    # REMOVE DUPLICATES
-    # --------------------------------------------------------
+    # Remove duplicate courses
+    courses = list(dict.fromkeys(courses))
 
-    courses = list(
-        dict.fromkeys(courses)
-    )
-
-    # --------------------------------------------------------
-    # VALIDATE EXISTING COURSE
-    #
-    # If the stored selected_course does not belong to this
-    # student, do NOT use it.
-    # --------------------------------------------------------
+    # ========================================================
+    # VALIDATE SELECTED COURSE
+    # ========================================================
 
     if selected_course:
 
-        selected_course = str(
-            selected_course
-        ).strip()
+        selected_course = str(selected_course).strip()
 
-        matching_course = None
+        matching_course = next(
+            (
+                course
+                for course in courses
+                if course.lower() == selected_course.lower()
+            ),
+            None
+        )
 
-        for course in courses:
+        selected_course = matching_course
 
-            if course.lower() == selected_course.lower():
-
-                matching_course = course
-
-                break
-
-        if matching_course:
-
-            selected_course = matching_course
-
-        else:
-
-            selected_course = None
-
-    # --------------------------------------------------------
-    # IF NO VALID COURSE WAS FOUND
-    # --------------------------------------------------------
+    # ========================================================
+    # SELECT COURSE IF NECESSARY
+    # ========================================================
 
     if not selected_course:
 
         if len(courses) == 1:
 
-            # Student has exactly ONE course.
-            # Automatically use it.
-
             selected_course = courses[0]
 
         elif len(courses) > 1:
-
-            # Student has multiple courses.
-            # Allow the Admin/Student to select one.
 
             saved_course = st.session_state.get(
                 "performance_selected_course"
             )
 
-            course_index = 0
-
-            if saved_course in courses:
-
-                course_index = courses.index(
-                    saved_course
-                )
+            course_index = (
+                courses.index(saved_course)
+                if saved_course in courses
+                else 0
+            )
 
             selected_course = st.selectbox(
                 "Select Course",
                 courses,
                 index=course_index,
-                key=(
-                    f"student_performance_course_"
-                    f"{student_id}"
-                )
+                key=f"student_performance_course_{student_id}"
             )
 
         else:
@@ -958,109 +896,34 @@ def student_performance_view(student_id):
                 "This student does not have a course "
                 "assigned in Student Management."
             )
-
             return
 
-    # --------------------------------------------------------
-    # SAVE COURSE FOR THIS PERFORMANCE VIEW
-    # --------------------------------------------------------
+    # ========================================================
+    # SAVE SELECTED COURSE
+    # ========================================================
 
-    st.session_state[
-        "performance_selected_course"
-    ] = selected_course
+    st.session_state["performance_selected_course"] = (
+        selected_course
+    )
 
-    # Also make it available to other parts of the app.
+    st.session_state["selected_course"] = selected_course
 
-    st.session_state[
-        "selected_course"
-    ] = selected_course
-
-    # --------------------------------------------------------
+    # ========================================================
     # COURSE HEADER
-    # --------------------------------------------------------
+    # ========================================================
 
     st.info(
         f"📚 Showing performance for **{selected_course}**"
     )
 
     # ========================================================
-    # GET GRADED HOMEWORK
+    # LOAD GRADES USING THE SAME FUNCTION AS ADMIN
     # ========================================================
-    # Match student + course.
-    # Course comparison ignores accidental spaces/case.
-    # Status comparison is also made more tolerant.
-    # --------------------------------------------------------
 
-    grades = query_dataframe(
-        """
-        SELECT
-            due_date::text AS lesson_date,
-
-            COALESCE(
-                curriculum_topic,
-                title,
-                'Homework Assignment'
-            ) AS topic,
-
-            title AS homework_title,
-
-            100 AS max_score,
-
-            CASE
-                WHEN UPPER(TRIM(grade)) = 'A+' THEN 98
-                WHEN UPPER(TRIM(grade)) = 'A'  THEN 95
-                WHEN UPPER(TRIM(grade)) = 'A-' THEN 92
-                WHEN UPPER(TRIM(grade)) = 'B+' THEN 88
-                WHEN UPPER(TRIM(grade)) = 'B'  THEN 85
-                WHEN UPPER(TRIM(grade)) = 'B-' THEN 82
-                WHEN UPPER(TRIM(grade)) = 'C+' THEN 78
-                WHEN UPPER(TRIM(grade)) = 'C'  THEN 75
-                WHEN UPPER(TRIM(grade)) = 'C-' THEN 72
-                WHEN UPPER(TRIM(grade)) = 'D'  THEN 65
-                WHEN UPPER(TRIM(grade)) = 'F'  THEN 50
-                ELSE 0
-            END AS percent,
-
-            grade AS grade_letter,
-
-            COALESCE(
-                teacher_feedback,
-                ''
-            ) AS teacher_comment
-
-        FROM homework
-
-        WHERE student_id = %s
-
-          AND LOWER(TRIM(course))
-              = LOWER(TRIM(%s))
-
-          AND LOWER(TRIM(status))
-              IN (
-                  'reviewed',
-                  'graded',
-                  'completed'
-              )
-
-          AND due_date IS NOT NULL
-
-          AND grade IS NOT NULL
-
-          AND TRIM(grade) <> ''
-
-        ORDER BY
-            due_date ASC,
-            id ASC
-        """,
-        (
-            student_id,
-            selected_course
-        )
+    grades = get_student_grades(
+        student_id,
+        selected_course
     )
-
-    # ========================================================
-    # NO DATA
-    # ========================================================
 
     if grades.empty:
 
@@ -1068,94 +931,35 @@ def student_performance_view(student_id):
             f"No performance data available yet "
             f"for {selected_course}."
         )
-
         return
 
     # ========================================================
-    # CLEAN DATA
+    # CLEAN DATA USING THE SAME FUNCTION AS ADMIN
     # ========================================================
 
-    grades["lesson_date"] = pd.to_datetime(
-        grades["lesson_date"],
-        errors="coerce"
-    )
+    grades = clean_grade_data(grades)
 
-    grades["percent"] = pd.to_numeric(
-        grades["percent"],
-        errors="coerce"
-    ).fillna(0)
+    if grades.empty:
 
-    grades = grades.sort_values(
-        by=["lesson_date"],
-        ascending=True
-    ).reset_index(
-        drop=True
-    )
+        st.info(
+            "No valid performance records are available."
+        )
+        return
 
     # ========================================================
     # PERFORMANCE SUMMARY
     # ========================================================
 
-    average = grades["percent"].mean()
-    highest = grades["percent"].max()
-    lowest = grades["percent"].min()
-
-    if len(grades) > 1:
-
-        improvement = (
-            grades.iloc[-1]["percent"]
-            - grades.iloc[0]["percent"]
-        )
-
-        trend = f"{improvement:+.1f}%"
-
-    else:
-
-        trend = "Baseline"
-
-    c1, c2, c3, c4 = st.columns(4)
-
-    c1.metric(
-        "Average",
-        f"{average:.1f}%"
-    )
-
-    c2.metric(
-        "Highest",
-        f"{highest:.1f}%"
-    )
-
-    c3.metric(
-        "Lowest",
-        f"{lowest:.1f}%"
-    )
-
-    c4.metric(
-        "Trend",
-        trend
-    )
+    display_performance_summary(grades)
 
     st.divider()
 
     # ========================================================
-    # CHART DATA
+    # COMPLETE PERFORMANCE PROGRESSION CHART
     # ========================================================
 
-    chart_data = grades.dropna(
-        subset=["lesson_date"]
-    ).copy()
-
-    if chart_data.empty:
-
-        st.info(
-            "No valid due dates available for chart."
-        )
-
-        return
-
-    chart_data["formatted_date"] = (
-        chart_data["lesson_date"]
-        .dt.strftime("%Y-%m-%d")
+    st.subheader(
+        f"📊 {selected_course} Progression"
     )
 
     st.caption(
@@ -1163,163 +967,19 @@ def student_performance_view(student_id):
         "not by submission or grading date."
     )
 
+    display_progression_chart(
+        grades,
+        title=f"{selected_course} Progression"
+    )
+
     # ========================================================
-    # CHART
-    # ========================================================
-
-    try:
-
-        import altair as alt
-
-        chart = (
-            alt.Chart(
-                chart_data
-            )
-            .mark_line(
-                point=True
-            )
-            .encode(
-
-                x=alt.X(
-                    "formatted_date:N",
-                    title="Homework Due Date",
-                    sort=None
-                ),
-
-                y=alt.Y(
-                    "percent:Q",
-                    title="Score (%)",
-                    scale=alt.Scale(
-                        domain=[0, 100]
-                    )
-                ),
-
-                tooltip=[
-
-                    alt.Tooltip(
-                        "formatted_date:N",
-                        title="Due Date"
-                    ),
-
-                    alt.Tooltip(
-                        "homework_title:N",
-                        title="Homework"
-                    ),
-
-                    alt.Tooltip(
-                        "topic:N",
-                        title="Topic"
-                    ),
-
-                    alt.Tooltip(
-                        "percent:Q",
-                        title="Score (%)",
-                        format=".1f"
-                    ),
-
-                    alt.Tooltip(
-                        "grade_letter:N",
-                        title="Grade"
-                    )
-                ]
-            )
-            .interactive()
-            .properties(
-                height=380
-            )
-        )
-
-        st.altair_chart(
-            chart,
-            use_container_width=True
-        )
-
-    except Exception:
-
-        fallback = (
-            chart_data[
-                [
-                    "lesson_date",
-                    "percent"
-                ]
-            ]
-            .set_index(
-                "lesson_date"
-            )
-        )
-
-        st.line_chart(
-            fallback
-        )
-    # ========================================================
-    # GRADE HISTORY
+    # COMPLETE GRADE HISTORY
     # ========================================================
 
     st.divider()
 
-    st.subheader(
-        f"📋 {selected_course} Grade History"
+    display_grade_history(
+        grades,
+        selected_course
     )
 
-    history = grades.copy()
-
-    history["lesson_date"] = (
-        history["lesson_date"]
-        .dt.strftime("%Y-%m-%d")
-    )
-
-    history = history.rename(
-        columns={
-
-            "lesson_date":
-                "Due Date",
-
-            "homework_title":
-                "Homework",
-
-            "topic":
-                "Topic",
-
-            "percent":
-                "Percentage",
-
-            "grade_letter":
-                "Grade",
-
-            "teacher_comment":
-                "Teacher Comments"
-        }
-    )
-
-    history_columns = [
-
-        "Due Date",
-        "Homework",
-        "Topic",
-        "Percentage",
-        "Grade",
-        "Teacher Comments"
-
-    ]
-
-    history = history[
-        [
-            col
-            for col in history_columns
-            if col in history.columns
-        ]
-    ]
-
-    st.dataframe(
-        history,
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-
-            "Percentage":
-                st.column_config.NumberColumn(
-                    "Percentage",
-                    format="%.1f%%"
-                )
-        }
-    )

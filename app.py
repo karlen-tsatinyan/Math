@@ -9,6 +9,7 @@ from authentication import (
     login_from_token,
     revoke_login_token,
     cleanup_expired_tokens,
+    change_password,
 )
 
 from pages.student import student_page
@@ -707,6 +708,84 @@ def course_selection_screen():
 
 
 # ==========================================================
+# CHANGE PASSWORD
+# ==========================================================
+
+def change_password_panel(user):
+
+    with st.sidebar.expander("🔐 Change Password"):
+
+        with st.sidebar.form("change_password_form"):
+
+            current_password = st.text_input(
+                "Current Password",
+                type="password",
+                key="change_current_password",
+            )
+
+            new_password = st.text_input(
+                "New Password",
+                type="password",
+                key="change_new_password",
+            )
+
+            confirm_password = st.text_input(
+                "Confirm New Password",
+                type="password",
+                key="change_confirm_password",
+            )
+
+            submitted = st.form_submit_button(
+                "Update Password",
+                use_container_width=True,
+                type="primary",
+            )
+
+        if submitted:
+
+            if not current_password or not new_password or not confirm_password:
+
+                st.sidebar.error(
+                    "Please complete all fields."
+                )
+
+            elif new_password != confirm_password:
+
+                st.sidebar.error(
+                    "New passwords do not match."
+                )
+
+            elif len(new_password) < 8:
+
+                st.sidebar.error(
+                    "Password must contain at least 8 characters."
+                )
+
+            else:
+
+                try:
+
+                    success, message = change_password(
+                        username=user["username"],
+                        current_password=current_password,
+                        new_password=new_password,
+                    )
+
+                    if success:
+
+                        st.sidebar.success(message)
+
+                    else:
+
+                        st.sidebar.error(message)
+
+                except Exception:
+
+                    st.sidebar.error(
+                        "Unable to update your password. Please try again."
+                    )
+
+# ==========================================================
 # SIDEBAR FOOTER
 # ==========================================================
 
@@ -738,6 +817,11 @@ def sidebar_footer(user):
         st.sidebar.caption(
             f"📘 Course: {selected_course}"
         )
+    # ======================================================
+    # CHANGE PASSWORD
+    # ======================================================
+    
+    change_password_panel(user)
 
 
     # ======================================================

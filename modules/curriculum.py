@@ -454,12 +454,19 @@ def curriculum_management():
 
                                 col_btn1, col_btn2 = st.columns(2)
 
-                                if res["direct_url"]:
-                                    with col_btn1:
-                                        st.link_button(
-                                            "🔗 Open Resource Link",
-                                            res["direct_url"],
-                                            use_container_width=True,
+                                resource_url = res.get("direct_url")
+                                
+                                if isinstance(resource_url, str) and resource_url.strip():
+                                    clean_url = sanitize_url(resource_url)
+                                
+                                    if clean_url:
+                                        import html
+                                
+                                        st.markdown(
+                                            f'<a href="{html.escape(clean_url, quote=True)}" '
+                                            f'target="_blank" rel="noopener noreferrer">'
+                                            '🔗 Open Resource Link</a>',
+                                            unsafe_allow_html=True,
                                         )
 
                                 if res["file_path"]:
@@ -629,11 +636,20 @@ def curriculum_management():
                     col_a, col_b, col_c = st.columns([2, 2, 1])
 
                     with col_a:
-                        if res["direct_url"]:
-                            st.link_button(
-                                "🔗 Open Web Link",
-                                res["direct_url"],
-                            )
+                        resource_url = res.get("direct_url")
+                    
+                        if isinstance(resource_url, str) and resource_url.strip():
+                            clean_url = sanitize_url(resource_url)
+                    
+                            if clean_url:
+                                import html
+                    
+                                st.markdown(
+                                    f'<a href="{html.escape(clean_url, quote=True)}" '
+                                    f'target="_blank" rel="noopener noreferrer">'
+                                    '🔗 Open Web Link</a>',
+                                    unsafe_allow_html=True,
+                                )
 
                     with col_b:
                         if res["file_path"]:

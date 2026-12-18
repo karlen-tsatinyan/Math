@@ -187,12 +187,12 @@ def upload_curriculum_file(uploaded_file, track):
         return None
 
 
+
 def download_curriculum_file(file_path):
     """
-    Download a curriculum file from Supabase Storage.
+    Download curriculum files from Supabase Storage.
 
-    Legacy local paths are supported only when the file still exists
-    on the current server. New uploads always use Supabase Storage.
+    Old local filesystem paths are not treated as Supabase paths.
     """
 
     if not file_path:
@@ -200,7 +200,18 @@ def download_curriculum_file(file_path):
 
     path_text = str(file_path).strip()
 
-    # Backward compatibility for any old local file that still exists.
+    if not path_text:
+        return None
+
+    # Legacy local paths cannot be recovered from Streamlit Cloud.
+    if path_text.startswith("uploads/"):
+        st.warning(
+            "This is an older locally stored file. "
+            "Please upload the original document again to restore it."
+        )
+        return None
+
+    # Support files that still exist locally.
     if os.path.isfile(path_text):
         try:
             with open(path_text, "rb") as file:
@@ -228,6 +239,7 @@ def download_curriculum_file(file_path):
     except Exception as e:
         st.error(f"Unable to download curriculum file: {e}")
         return None
+
 
 
 def delete_curriculum_file(file_path):
